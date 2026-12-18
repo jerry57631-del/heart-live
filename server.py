@@ -1,7 +1,6 @@
 import os,time,secrets,threading,json,io
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 import qrcode
-KEY=os.environ["HOST_KEY"]
 L=threading.Lock()
 Q=[
 ["早八危機","昨晚主角如何度過？",["規律作息，睡眠充足","滑手機到凌晨三點","熬夜趕報告"],[0,2,2],["今天終於是正常工時。","你在滑手機，我在加班。","加班費可以報公帳嗎？"],"長期睡眠不足與高血壓風險增加有關。"],
@@ -20,10 +19,10 @@ def close():
 def tick():
  if S["phase"]=="vote" and time.time()>=S["end"]:close()
 HTML=r"""<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>我的心臟想離職 LIVE</title><style>*{box-sizing:border-box}body{background:#fff3eb;color:#432c39;font:18px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:24px}h1{font-size:clamp(32px,5vw,56px);margin:8px 0}section{background:white;border:1px solid #efd1cc;border-radius:24px;padding:24px;margin:16px 0}button{font:inherit;font-weight:bold;border:0;border-radius:14px;background:#a83d55;color:white;padding:14px 20px;margin:5px;cursor:pointer}.opt{display:block;width:100%;text-align:left;background:#fce3df;color:#432c39;margin:10px 0}.bar{background:#f5d5d1;height:16px;border-radius:20px;overflow:hidden}.bar i{display:block;background:#b94b64;height:100%;transition:width .3s}.grid{display:grid;grid-template-columns:1fr 2fr;gap:18px}.heart{font-size:100px;text-align:center}.timer{font-size:48px;font-weight:bold;color:#a83d55}img{width:220px;max-width:100%}small{color:#a34b60}@media(max-width:650px){.grid{display:block}main{padding:14px}section{padding:16px}}</style><main><small>♥ 心臟勞動權益委員會 · LIVE</small><h1>我的心臟想離職</h1><p>大學生血壓生存記</p><div id="status">正在連線…</div><div id="view"></div><p><small>遊戲積分並非實際血壓或疾病風險。</small></p></main><script>
-const host=location.pathname==='/host';let key=host?sessionStorage.getItem('host-key')||prompt('主持人密碼'):'';if(host&&key)sessionStorage.setItem('host-key',key);
+const host=location.pathname==='/host';
 let id=localStorage.getItem('heart-id')||(typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem('heart-id',id);let state,busy=false,joined='',voted='',error='';const view=document.getElementById('view');
-async function send(action,extra={}){let r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,key,id,...extra})});let d=await r.json();if(!r.ok)throw Error(d.error);return d}
-async function act(a){try{await send(a);await poll()}catch(e){alert(e.message);if(host&&e.message==='主持人密碼錯誤'){sessionStorage.removeItem('host-key');location.reload()}}}
+async function send(action,extra={}){let r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,...extra})});let d=await r.json();if(!r.ok)throw Error(d.error);return d}
+async function act(a){try{await send(a);await poll()}catch(e){alert(e.message)}}
 async function vote(choice){if(busy)return;busy=true;try{await send('vote',{choice,round:state.r,session:state.session});voted=state.session+':'+state.r;localStorage.setItem('heart-vote',voted);error=''}catch(e){error=e.message}finally{busy=false;render()}}
 function render(){let s=state,q=s.question,total=s.counts.reduce((a,b)=>a+b,0),tag=s.session+':'+s.r;document.getElementById('status').textContent='已入場 '+s.players+' 人 · 已投票 '+total+' 人';let content='';
 if(s.phase==='lobby'){content=host?'<h2>掃描 QR Code 入場</h2><img src="/qr.png" alt="入場 QR Code"><p>手機可使用行動網路或 Wi-Fi</p><button onclick="act(\'next\')">開始第一關</button>':'<h2>入場成功！</h2><p>等待主持人開始遊戲。</p>'}
@@ -65,7 +64,6 @@ class H(BaseHTTPRequestHandler):
      if S["phase"]!="vote" or d.get("round")!=r or d.get("session")!=S["session"] or type(v)!=int or not 0<=v<len(Q[r][2]):return self.j({"error":"投票已截止或尚未開始"},400)
      if p in S["votes"]:return self.j({"error":"本關已投票"},400)
      S["votes"][p]=v
-   elif not isinstance(d.get("key"),str) or not secrets.compare_digest(d["key"],KEY):return self.j({"error":"主持人密碼錯誤"},403)
    elif a=="reset":S.clear();S.update(fresh())
    elif a=="next" and S["phase"] in ("lobby","result"):
     S["r"]+=1;S["votes"]={};S["winner"]=None;S["phase"]="done" if S["r"]==4 else "vote";S["end"]=time.time()+15
